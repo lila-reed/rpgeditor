@@ -66,6 +66,38 @@ export async function saveProject(request, host) {
       ['main', ...Object.keys(resolved.maps ?? {})].map((k) => [k, mapData(resolved, k)]),
     )
     if (!maps.has(resolved.startMap || 'main')) throw Error('初始地图不存在')
+    for (const [key, item] of Object.entries(resolved.items ?? {})) {
+      const notes = item.descriptionNotes
+      if (notes === undefined) continue
+      if (
+        !Array.isArray(notes) ||
+        notes.some(
+          (note) =>
+            typeof note?.flag !== 'string' ||
+            !note.flag.trim() ||
+            typeof note.text !== 'string' ||
+            !note.text.trim(),
+        )
+      )
+        throw Error(key + ' · 物品描述需要剧情标记和文字')
+    }
+    for (const [name, cues] of Object.entries(resolved.sequences ?? {})) {
+      for (const [index, cue] of cues.entries()) {
+        if (cue.reaction === undefined) continue
+        if (
+          typeof cue.reaction !== 'string' ||
+          !cue.reaction.trim() ||
+          !Number.isFinite(cue.ms) ||
+          cue.ms <= 0 ||
+          cue.text ||
+          cue.device ||
+          !cue.actor ||
+          (cue.actor !== 'player' &&
+            ![...maps.values()].some((map) => map.entities.some((e) => e.id === cue.actor)))
+        )
+          throw Error(name + ' · 第 ' + (index + 1) + ' 条气泡需要角色、符号和正时长，请与对白和设备分开')
+      }
+    }
     for (const [name, map] of maps) {
       const inside = (m, x, y) => Number.isInteger(x) && Number.isInteger(y) && m?.tiles[y]?.[x] != null
       if (
