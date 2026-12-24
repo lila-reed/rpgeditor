@@ -1,0 +1,19 @@
+{
+  "name": "@lilarpg/rpgeditor",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "node": "./storage.mjs",
+      "default": "./index.mjs"
+    }
+  },
+  "files": [
+    "*.mjs",
+    "*.css",
+    "*.html"
+  ],
+  "lilarpg": {
+    "kind": "rpgeditor"
+  }
+}
