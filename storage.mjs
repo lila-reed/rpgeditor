@@ -83,6 +83,31 @@ export async function saveProject(request, host) {
     }
     for (const [name, cues] of Object.entries(resolved.sequences ?? {})) {
       for (const [index, cue] of cues.entries()) {
+        if (cue.trail !== undefined) {
+          const ray = cue.trail
+          if (
+            !ray?.to ||
+            ![...maps.values()].some((map) => map.entities.some((e) => e.id === ray.to)) ||
+            !(cue.ms > 0) ||
+            !/^#[0-9a-f]{6}$/i.test(ray.color) ||
+            (ray.spread !== undefined && !(Number.isFinite(ray.spread) && ray.spread >= 0)) ||
+            (ray.length !== undefined && !(Number.isFinite(ray.length) && ray.length > 0))
+          ) throw Error(name + ' · 第 ' + (index + 1) + ' 条光迹需要有效目标、时长、颜色与尺寸')
+        }
+        if (cue.nextEvent !== undefined &&
+          (cue.next || cue.travel || !resolved.sequences?.[resolved.events?.[cue.nextEvent]?.sequence]?.length))
+          throw Error(name + ' · 第 ' + (index + 1) + ' 条续接事件须指向剧情，且不能同时续接段落或切图')
+        if (cue.next !== undefined && (!resolved.sequences[cue.next]?.length || cue.travel))
+          throw Error(name + ' · 第 ' + (index + 1) + ' 条续接段落无效或与切图冲突')
+        if (cue.closeup !== undefined) {
+          const shot = resolved.closeups?.[cue.closeup]
+          const image = (s) => typeof s === 'string' && /\.(png|webp|jpe?g)$/i.test(s)
+          if (!shot || typeof cue.closeup !== 'string' || cue.device || cue.style === 'paper' ||
+            (shot.image
+              ? !image(shot.image) || !Object.values(shot.outfits ?? {}).every(image)
+              : typeof shot.text !== 'string' || !shot.text.trim()))
+            throw Error(name + ' · 第 ' + (index + 1) + ' 条特写需要有效图片或文稿，请与设备和整页试卷分开')
+        }
         if (cue.reaction === undefined) continue
         if (
           typeof cue.reaction !== 'string' ||
@@ -107,6 +132,8 @@ export async function saveProject(request, host) {
       )
         throw Error(name + ' · 无效地图')
       if (!inside(map, map.player.x, map.player.y)) throw Error(name + ' · 出生点超出地图范围')
+      for (const layer of map.foreground ?? [])
+        if (!layer.sprite || !inside(map, layer.x, layer.y)) throw Error(name + ' · 前景图位置或图像无效')
       for (const p of map.portals) {
         if (!inside(map, p.x, p.y) || !inside(maps.get(p.to), p.tx, p.ty))
           throw Error(name + ' · 切换点或目标位置不存在')

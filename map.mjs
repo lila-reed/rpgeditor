@@ -1,5 +1,5 @@
 import { alphaMask, drawSprite } from '/sprites.mjs'
-import { createProjection, groundCommands } from '/rpgview/index.mjs'
+import { createProjection, groundCommands, compareDepth } from '/rpgview/index.mjs'
 import { terrain } from '/canvas.mjs'
 
 export function sprite(ctx, sprites, f, x, y, facing = 0, expression) {
@@ -69,7 +69,7 @@ export function surface(canvas, options) {
     canvas.height = h * ratio
     const cols = map.tiles[0].length,
       rows = map.tiles.length
-    projection = createProjection(cols, rows)
+    projection = createProjection(cols, rows, 32, 16, map.rise)
     scale = Math.min(w / ((cols + rows) * 32 + 42), h / ((cols + rows) * 16 + 206)) * ui.zoom
     ox = w / 2 + ui.panX
     oy = h / 2 + (map.indoor ? 55 : map.dynamic ? 40 : 0) * scale + ui.panY
@@ -88,19 +88,21 @@ export function surface(canvas, options) {
     if (hover) diamond(hover, '#9fffd95c', '#e4fff7')
     regions = []
     const actors = [
+      ...(map.foreground ?? []),
       ...map.entities.filter((e) => e.active !== false || ui.selected === e.id),
       { ...map.player, player: true },
     ]
     if (hover && ui.tool === 'place') actors.push({ ...ui.brush, ...hover, ghost: true })
-    for (const actor of actors.sort((a, b) => a.x + a.y - (b.x + b.y))) {
-      const { x, y } = projection.project(actor),
+    const projected = actors.map((actor) => ({ ...actor, pos: projection.project(actor) }))
+    for (const actor of projected.sort(compareDepth)) {
+      const { x, y } = actor.pos,
         f = pack.atlas[actor.sprite]
       if (actor.ghost) ctx.globalAlpha = 0.65
       else if (actor.player || actor.id === ui.selected)
         diamond(actor, actor.player ? '#ffdf6eaa' : '#66ffe599', '#fff')
       sprite(ctx, pack.sprites, f, x, y, actor.facing, actor.expression)
       ctx.globalAlpha = 1
-      if (!f || actor.ghost) continue
+      if (!f || actor.ghost || (!actor.player && !actor.id)) continue
       if (!actor.player)
         regions.push({
           id: actor.id,
