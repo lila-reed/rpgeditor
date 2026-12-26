@@ -1,5 +1,5 @@
 import { alphaMask, drawSprite } from '/sprites.mjs'
-import { createProjection, groundCommands, compareDepth } from '/rpgview/index.mjs'
+import { createProjection, groundCommands, compareDepth, foregroundOpacity } from '/rpgview/index.mjs'
 import { terrain } from '/canvas.mjs'
 
 export function sprite(ctx, sprites, f, x, y, facing = 0, expression) {
@@ -88,21 +88,24 @@ export function surface(canvas, options) {
     if (hover) diamond(hover, '#9fffd95c', '#e4fff7')
     regions = []
     const actors = [
-      ...(map.foreground ?? []),
+      ...(map.foreground ?? []).map((e) => ({ ...e, foreground: true })),
       ...map.entities.filter((e) => e.active !== false || ui.selected === e.id),
       { ...map.player, player: true },
     ]
     if (hover && ui.tool === 'place') actors.push({ ...ui.brush, ...hover, ghost: true })
     const projected = actors.map((actor) => ({ ...actor, pos: projection.project(actor) }))
+    const selected = ui.selected && map.entities.find((e) => e.id === ui.selected)
+    const focus = projection.project(hover || selected || map.player)
     for (const actor of projected.sort(compareDepth)) {
       const { x, y } = actor.pos,
         f = pack.atlas[actor.sprite]
-      if (actor.ghost) ctx.globalAlpha = 0.65
+      if (actor.foreground) ctx.globalAlpha = foregroundOpacity(actor, f, focus)
+      else if (actor.ghost) ctx.globalAlpha = 0.65
       else if (actor.player || actor.id === ui.selected)
         diamond(actor, actor.player ? '#ffdf6eaa' : '#66ffe599', '#fff')
       sprite(ctx, pack.sprites, f, x, y, actor.facing, actor.expression)
       ctx.globalAlpha = 1
-      if (!f || actor.ghost || (!actor.player && !actor.id)) continue
+      if (!f || actor.ghost || actor.foreground || (!actor.player && !actor.id)) continue
       if (!actor.player)
         regions.push({
           id: actor.id,

@@ -83,6 +83,18 @@ export async function saveProject(request, host) {
     }
     for (const [name, cues] of Object.entries(resolved.sequences ?? {})) {
       for (const [index, cue] of cues.entries()) {
+        if (cue.entrances !== undefined) {
+          const times = cue.entrances
+          if (!cue.walk || !Number.isFinite(cue.ms) || cue.ms <= 0 ||
+            !times || Array.isArray(times) || typeof times !== 'object' ||
+            Object.entries(times).some(([id, delay]) => {
+              const move = cue.actors?.[id] ?? (cue.actor === id ? cue.set : null)
+              return id === 'player' || !Number.isFinite(delay) || delay < 0 || delay >= cue.ms ||
+                !Number.isFinite(move?.x) || !Number.isFinite(move?.y) || move.active === false ||
+                ![...maps.values()].some((map) => map.entities.some((e) => e.id === id))
+            }))
+            throw Error(name + ' · 第 ' + (index + 1) + ' 条入场须指定走动的出场角色，延迟须在演出时长内')
+        }
         if (cue.trail !== undefined) {
           const ray = cue.trail
           if (
@@ -132,8 +144,14 @@ export async function saveProject(request, host) {
       )
         throw Error(name + ' · 无效地图')
       if (!inside(map, map.player.x, map.player.y)) throw Error(name + ' · 出生点超出地图范围')
-      for (const layer of map.foreground ?? [])
+      for (const layer of map.foreground ?? []) {
         if (!layer.sprite || !inside(map, layer.x, layer.y)) throw Error(name + ' · 前景图位置或图像无效')
+        if (layer.fadeBehind !== undefined && typeof layer.fadeBehind !== 'boolean')
+          throw Error(name + ' · 前景淡化开关须为布尔值')
+      }
+      for (const object of [...map.entities, ...(map.foreground ?? [])])
+        if (object.sortOffset !== undefined && !Number.isFinite(object.sortOffset))
+          throw Error(name + ' · ' + (object.id || object.sprite) + ' 的排序偏移量须为数字')
       for (const p of map.portals) {
         if (!inside(map, p.x, p.y) || !inside(maps.get(p.to), p.tx, p.ty))
           throw Error(name + ' · 切换点或目标位置不存在')
